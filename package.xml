@@ -4,7 +4,7 @@
   <name>hmi</name>
   <version>0.0.1</version>
   <description>This package includes the webserver source code to provide an HMI to MODAQ2</description>
-  <maintainer email="robert.raye@nrel.gov">m2</maintainer>
+  <maintainer email="robert.raye@nlr.gov">m2</maintainer>
   <license>BSD 3-Clause License</license>
   <depend>modaq_messages</depend>
 
