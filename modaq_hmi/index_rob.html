@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+This is just a basic template for the MODAQ HMI. It demonstrates the
+following:
+- How to connect to rosbridge and subscribe to a topic
+- How to publish a topic to ROS2 from the HMI
+- How to use Chart.js to display live data in a chart
+- How to use CSS to style the HMI
+- How to set traffic light indicators based on data values
+- How to use tooltips to provide additional information to the user
+- How to scan for topics currently being published and display them in a list
+-->
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MODAQ HMI</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<!-- Load the required JavaScript libraries -->
+<script src="js/chart.332.min.js"></script>
+<script src="js/luxon.min.js"></script>
+<script src="js/chartjs-adapter-luxon.js"></script>
+<script src="js/chartjs-plugin-streaming.min.js"></script>
+<script type="text/javascript" src="js/roslib.min.js"></script>
+<!-- Load the custom JavaScript for the MODAQ HMI -->
+<script type="text/javascript" src="js/modaq/rosbridge-connect.js"></script>
+
+<script> // ROSBridge Listeners
+
+    // LabJack T8 AIN subscriber
+
+    // Create a variable to hold the latest AIN data
+    var T8_AIN_data = {
+        ain0: 0,
+        ain1: 0,
+        ain2: 0,
+        ain3: 0
+    };
+
+    // Create a ROSLIB.Topic object to subscribe to the /labjack_ain_blank topic
+    var T8_AIN_listener = new ROSLIB.Topic({
+        ros: ros,
+        name: '/ain_fast',
+        messageType: 'modaq_messages/msg/T8ainstream',
+        throttle_rate: 1000
+    });
+
+    // When we receive a message on /labjack_ain_blank,
+    // 1. Update the T8_AIN_data variable with the new values
+    // 2. Update the HTML elements with the new values
+    T8_AIN_listener.subscribe(function (message) {
+        T8_AIN_data.ain0 = message.ain0[0];
+        T8_AIN_data.ain1 = message.ain1[0];
+        T8_AIN_data.ain2 = message.ain2[0];
+        T8_AIN_data.ain3 = message.ain3[0];
+        document.getElementById("ch0").innerHTML = message.ain0[0].toFixed(3);
+        document.getElementById("ch1").innerHTML = message.ain1[0].toFixed(3);
+        document.getElementById("ch2").innerHTML = message.ain2[0].toFixed(3);
+        document.getElementById("ch3").innerHTML = message.ain3[0].toFixed(3);
+        document.getElementById("ch4").innerHTML = message.ain4[0].toFixed(3);
+        document.getElementById("ch5").innerHTML = message.ain5[0].toFixed(3);
+        document.getElementById("ch6").innerHTML = message.ain6[0].toFixed(3);
+        document.getElementById("ch7").innerHTML = message.ain7[0].toFixed(3);
+        //console.log(T8_AIN_data);
+    });
+
+    // T8 DIO States
+    var T8_DIO_data = {};
+    var T8_DIO_listener = new ROSLIB.Topic({
+        ros: ros,
+        name: '/T8dio_state',
+        messageType: 'modaq_messages/msg/T8dio',
+        throttle_rate: 1000
+    });
+
+    T8_DIO_listener.subscribe(function (message) {
+        T8_DIO_data = message;
+        if (T8_DIO_data.fio0) {
+            document.getElementById("status1").innerHTML = "<span class='traffic_light true'>DIO 1</span>";
+            document.getElementById("sol1").style.color = "green";
+        } else {
+            document.getElementById("status1").innerHTML = "<span class='traffic_light false'>DIO 1</span>";
+            document.getElementById("sol1").style.color = "black";
+        }
+
+        if (T8_DIO_data.fio1) {
+            document.getElementById("status2").innerHTML = "<span class='traffic_light true'>DIO 2</span>";
+            document.getElementById("sol2").style.color = "green";
+        } else {
+            document.getElementById("status2").innerHTML = "<span class='traffic_light false'>DIO 2</span>";
+            document.getElementById("sol2").style.color = "black";
+        }
+
+        if (T8_DIO_data.fio2) {
+            document.getElementById("status3").innerHTML = "<span class='traffic_light true'>DIO 3</span>";
+            document.getElementById("sol3").style.color = "green";
+        } else {
+            document.getElementById("status3").innerHTML = "<span class='traffic_light false'>DIO 3</span>";
+            document.getElementById("sol3").style.color = "black";
+        }
+
+        if (T8_DIO_data.fio3) {
+            document.getElementById("status4").innerHTML = "<span class='traffic_light true'>DIO 4</span>";
+            document.getElementById("sol4").style.color = "green";
+        } else {
+            document.getElementById("status4").innerHTML = "<span class='traffic_light false'>DIO 4</span>";
+            document.getElementById("sol4").style.color = "black";
+        }
+
+    });
+
+</script>
+
+<script> // Webpage load up state
+    // Create a bind and event listener for the user button to publish to MODAQ
+    window.onload = function () {
+        const pubBind = document.getElementById("pub_button");
+        pubBind.addEventListener("click", pub2MODAQ);
+
+        // these are just to value some placeholders until the code dynamically changes them
+        document.getElementById("status1").innerHTML = "<span class='traffic_light inactive'>Status 1</span>";
+        document.getElementById("status2").innerHTML = "<span class='traffic_light inactive'>Status 2</span>";
+        document.getElementById("status3").innerHTML = "<span class='traffic_light inactive'>Status 3</span>";
+        document.getElementById("status4").innerHTML = "<span class='traffic_light inactive'>Status 4</span>";
+        document.getElementById("status5").innerHTML = "<span class='traffic_light inactive'>Status 5</span>";
+        document.getElementById("status6").innerHTML = "<span class='traffic_light inactive'>Status 6</span>";
+        document.getElementById("status7").innerHTML = "<span class='traffic_light inactive'>Status 7</span>";
+    };
+</script>
+
+<script>
+    function refreshTopics() {
+        ros.getTopics((topics) => {
+            const list = document.getElementById("topic-list");
+            list.innerHTML = "";
+            topics.topics.forEach((topic, i) => {
+                //if (!topics.types[i].includes("modaq_messages")) return; // this filters by message type
+                //if (!topic.includes("ain")) return;  // this filters by topic name
+                const li = document.createElement("li");
+                li.innerHTML = `<b>${topic}</b>  [${topics.types[i]}]`;
+                list.appendChild(li);
+            });
+        });
+    }
+</script>
+
+<script> // ROSBridge Publisher
+
+    // Publishing a Topic
+    // First, we create a Topic object with details of the topic's name and message type.
+    var hmiCtl = new ROSLIB.Topic({
+        ros: ros,
+        name: '/hmi_ctl',
+        messageType: 'modaq_messages/msg/Hmi'        
+    });
+
+    // Then we create the payload to be published. The object is using
+    // the fields defined in Hmi.msg
+    // Note that we can value on the fields we want to update, however
+    // any field not updated will be reset to default, so we need to keep track
+    // of any values that need to persist
+
+    function pub2MODAQ() { // do this on button click from user
+        
+        // read the user values by referencing the input elements by their IDs 
+        // and copy to a local var
+        var user_int1 = parseInt(document.getElementById("user_int1_input").value);
+        var user_override = (document.getElementById("user_override_input").checked);
+        //var user_do0 = (document.getElementById("user_do0_input").checked);
+        var user_do1 = (document.getElementById("user_do1_input").checked);
+        var user_do2 = (document.getElementById("user_do2_input").checked);
+        var user_do3 = (document.getElementById("user_do3_input").checked);
+        // NOTE: the lines above copy the values to local variables that could be
+        // used elsewhere in the function (scope dependent).
+        // However, if not needed, then the values can be used directly in the 
+        // message object below, as shown for user_do0.
+
+        //console.log(user_bool1);
+        var hmiPub = new ROSLIB.Message({
+            override: user_override,
+            //do0: user_do0,
+            bool0: (document.getElementById("user_do0_input").checked),
+            bool1: user_do1,
+            bool2: user_do2,
+            bool3: user_do3,
+            int1: user_int1,
+            message1: 'Hello Casey',
+            message2: 'Hello Aidan',
+            float2: 3.17,
+            header: {
+                frame_id: '1'
+            }
+        });
+
+        // And finally, publish.
+        hmiCtl.publish(hmiPub);
+    };
+</script>
+
+<body>
+    <!--Begin the HTML part of our broadcast-->
+    <div class="wrapper">
+        <!-- Block that contains the page title and optional message -->
+        <div class="tile headerTile">
+            MODAQ M2 HMI v0.3
+            <!--  <ul>
+                <li>Just the basics in this version- get some live data updating on screen.</li>
+                <li>This subscribes to mpu6050 topic published by mpu6050_ros_node:<br>
+                    <code>ros2 run mpu6050_ros_driver mpu6050_ros_node</code>
+                </li>
+                <li>Make sure the rosbridge server is started:<br>
+                    <code>ros2 run rosbridge_server rosbridge_websocket</code>
+                </li>
+            </ul> -->
+        </div>
+
+        <!-- Block for rosbridge server connection status-->
+        <div class="tile infoTile">
+            <p>Connected to rosbridge: <span id="status" style="font-weight: bold">N/A</span></p>
+        </div>
+
+        <!-- Block for status indicators (traffic lights) -->
+        <div class="tile statusTile">
+            <span id="status1">1</span>
+            <span id="status2">2</span>
+            <span id="status3">3</span>
+            <span id="status4">4</span>
+            <span id="status5">5</span>
+            <span id="status6">6</span>
+            <span id="status7">7</span>
+        </div>
+
+        <!-- Block for AIN data and chart -->
+        <div class="tile a">
+            <div style="width: 150px ; float: left">
+                <p style="font-weight: bold;">AIN Data</p>
+                Ch0 (v): <span id="ch0" style="color: blue;"></span><br>
+                Ch1 (v): <span id="ch1" style="color: blue;"></span><br>
+                Ch2 (v): <span id="ch2" style="color: blue;"></span><br>
+                Ch3 (v): <span id="ch3" style="color: blue;"></span><br>
+                Ch4 (v): <span id="ch4" style="color: blue;"></span><br>
+                Ch5 (v): <span id="ch5" style="color: blue;"></span><br>
+                Ch6 (v): <span id="ch6" style="color: blue;"></span><br>
+                Ch7 (v): <span id="ch7" style="color: blue;"></span><br>
+            </div>
+            <div class="chartBox-1">
+                <canvas id="ain_chart"></canvas>
+            </div>
+
+        </div>
+
+        <!-- Block for user inputs and controls -->
+        <div class="tile b">
+            User Value (int): <input type="number" value=0 id="user_int1_input" style="width:50px" />
+            <p>
+                User Override? <input type="checkbox" value=0 id="user_override_input" />
+                <span class="tooltip" style="color: blue"> &#9432;
+                    <span class="tooltiptext">Changes are ignored by MODAQ unless this box is checked. &#010;
+                        When checked, all values are sent and actioned, so if something is on and you want it to remain
+                        on, tick its checkbox.
+                    </span>
+                </span><br>
+                <span id="sol1">Bool 1</span> <input type="checkbox" value=0 id="user_do0_input" /> <br>
+                <span id="sol2">Bool 2</span> <input type="checkbox" value=0 id="user_do1_input" /> <br>
+                <span id="sol3">Bool 3</span> <input type="checkbox" value=0 id="user_do2_input" /> <br>
+                <span id="sol4">Bool 4</span> <input type="checkbox" value=0 id="user_do3_input" /> <br>
+                <p />
+                <button id="pub_button">Push to MODAQ</button>
+
+        </div>
+
+        <!-- Block for topic discovery -->
+        <div class="tile c">
+            <h2>Published Topics:</h2>
+            <ul id="topic-list"></ul>
+            <button type="button" onclick="refreshTopics()">Rescan topics</button>
+
+    </div>
+
+    <!-- AIN Chart -->
+    <script type="text/javascript" src="js/modaq/chart-t8-ain.js"></script>
+
+</body>
+
+</html>

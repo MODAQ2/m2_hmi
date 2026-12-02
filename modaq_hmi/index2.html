@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+
+-->
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MODAQ HMI</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<script src="js/chart.332.min.js"></script>
+<script src="js/luxon.min.js"></script>
+<script src="js/chartjs-adapter-luxon.js"></script>
+<script src="js/chartjs-plugin-streaming.min.js"></script>
+
+<script type="text/javascript" src="js/roslib.min.js"></script>
+<script type="text/javascript" src="js/modaq/rosbridge-connect.js"></script>
+
+<script> // ROSBridge Listeners
+
+
+
+
+    // T8 DIO States
+    var T8_DIO_data = {};
+    var T8_DIO_listener = new ROSLIB.Topic({
+        ros: ros,
+        name: '/T8dio',
+        messageType: 'labjack_t8_ros/msg/T8dio',
+        throttle_rate: 1000
+    });
+
+    T8_DIO_listener.subscribe(function (message) {
+        T8_DIO_data = message;
+        if (T8_DIO_data.fio0) {
+            document.getElementById("status3").innerHTML = "<span class='traffic_light true'>Solenoid 1</span>";
+            document.getElementById("sol1").style.color = "green";
+        } else {
+            document.getElementById("status3").innerHTML = "<span class='traffic_light false'>Solenoid 1</span>";
+            document.getElementById("sol1").style.color = "black";
+        }
+
+        if (T8_DIO_data.fio1) {
+            document.getElementById("status4").innerHTML = "<span class='traffic_light true'>Solenoid 2</span>";
+            document.getElementById("sol2").style.color = "green";
+        } else {
+            document.getElementById("status4").innerHTML = "<span class='traffic_light false'>Solenoid 2</span>";
+            document.getElementById("sol2").style.color = "black";
+        }
+
+        if (T8_DIO_data.fio2) {
+            document.getElementById("status5").innerHTML = "<span class='traffic_light true'>Solenoid 3</span>";
+            document.getElementById("sol3").style.color = "green";
+        } else {
+            document.getElementById("status5").innerHTML = "<span class='traffic_light false'>Solenoid 3</span>";
+            document.getElementById("sol3").style.color = "black";
+        }
+
+        if (T8_DIO_data.fio3) {
+            document.getElementById("status6").innerHTML = "<span class='traffic_light true'>Solenoid 4</span>";
+            document.getElementById("sol4").style.color = "green";
+        } else {
+            document.getElementById("status6").innerHTML = "<span class='traffic_light false'>Solenoid 4</span>";
+            document.getElementById("sol4").style.color = "black";
+        }
+
+    });
+
+    // LabJack T8 AIN subscriber
+    var T8_AIN_data = {
+        ain0: 0,
+        ain1: 0,
+        ain2: 0,
+        ain3: 0
+    };
+    var T8_AIN_listener = new ROSLIB.Topic({
+        ros: ros,
+        name: '/ain_fast',
+        messageType: 'modaq_messages/msg/T8ainstream',
+        throttle_rate: 1000
+    });
+
+    // When we receive a message on /chatter, print in same placeholder
+    T8_AIN_listener.subscribe(function (message) {
+        T8_AIN_data.ain0 = message.ain0[0];
+        T8_AIN_data.ain1 = message.ain1[0];
+        T8_AIN_data.ain2 = message.ain2[0];
+        T8_AIN_data.ain3 = message.ain3[0];
+        document.getElementById("ch0").innerHTML = message.ain0[0].toFixed(3);
+        document.getElementById("ch1").innerHTML = message.ain1[0].toFixed(3);
+        document.getElementById("ch2").innerHTML = message.ain2[0].toFixed(3);
+        document.getElementById("ch3").innerHTML = message.ain3[0].toFixed(3);
+        document.getElementById("ch4").innerHTML = message.ain4[0].toFixed(3);
+        document.getElementById("ch5").innerHTML = message.ain5[0].toFixed(3);
+        document.getElementById("ch6").innerHTML = message.ain6[0].toFixed(3);
+        document.getElementById("ch7").innerHTML = message.ain7[0].toFixed(3);
+        //console.log(T8_AIN_data);
+    });
+
+    T8_AIN_listener.subscribe(function (message) {
+        document.getElementById("ch0b").innerHTML = message.ain0[0].toFixed(3);
+        document.getElementById("ch1b").innerHTML = message.ain1[0].toFixed(3);
+    });
+
+</script>
+
+<script>
+    // Create a bind and event listener for a user inputs
+    window.onload = function () {
+        // const pubBind = document.getElementById("pub_button");
+        // pubBind.addEventListener("click", pub2MODAQ);
+
+        // these are just to value some placeholders until the code dynamically changes them
+        document.getElementById("status1").innerHTML = "<span class='traffic_light inactive'>Status 1</span>";
+        document.getElementById("status2").innerHTML = "<span class='traffic_light inactive'>Status 2</span>";
+        document.getElementById("status3").innerHTML = "<span class='traffic_light inactive'>Status 3</span>";
+        document.getElementById("status4").innerHTML = "<span class='traffic_light inactive'>Status 4</span>";
+        document.getElementById("status5").innerHTML = "<span class='traffic_light inactive'>Status 5</span>";
+        document.getElementById("status6").innerHTML = "<span class='traffic_light inactive'>Status 6</span>";
+        document.getElementById("status7").innerHTML = "<span class='traffic_light inactive'>Status 7</span>";
+    };
+</script>
+
+<script> // ROSBridge Publisher
+
+    // Publishing a Topic
+    // First, we create a Topic object with details of the topic's name and message type.
+    var hmiCtl = new ROSLIB.Topic({
+        ros: ros,
+        name: '/hmi_ctl',
+        messageType: 'modaq_messages/msg/Hmi'
+    });
+
+    // Then we create the payload to be published. The object is using
+    // the fields defined in Hmi.msg
+    // Note that we can value on the fields we want to update, however
+    // any field not updated will be reset to default, so we need to keep track
+    // of any values that need to persist
+
+    function pub2MODAQ() {
+        // do this on button click from user
+        var user_int1 = parseInt(document.getElementById("user_int1_input").value);
+        var user_override = (document.getElementById("user_override_input").checked);
+        var user_do0 = (document.getElementById("user_do0_input").checked);
+        var user_do1 = (document.getElementById("user_do1_input").checked);
+        var user_do2 = (document.getElementById("user_do2_input").checked);
+        var user_do3 = (document.getElementById("user_do3_input").checked);
+        //console.log(user_bool1);
+        var hmiPub = new ROSLIB.Message({
+            override: user_override,
+            do0: user_do0,
+            do1: user_do1,
+            do2: user_do2,
+            do3: user_do3,
+            int1: user_int1,
+            message1: 'Hello Casey',
+            message2: 'Hello Aidan',
+            float2: 3.17,
+            header: {
+                frame_id: '1'
+            }
+        });
+
+        // And finally, publish.
+        hmiCtl.publish(hmiPub);
+    };
+</script>
+
+<body>
+    <!--Begin the HTML part of our broadcast-->
+    <div class="wrapper">
+        <div class="tile headerTile">
+            MODAQ M2 HMI v0.3
+            <!--  <ul>
+                <li>Just the basics in this version- get some live data updating on screen.</li>
+                <li>This subscribes to mpu6050 topic published by mpu6050_ros_node:<br>
+                    <code>ros2 run mpu6050_ros_driver mpu6050_ros_node</code>
+                </li>
+                <li>Make sure the rosbridge server is started:<br>
+                    <code>ros2 run rosbridge_server rosbridge_websocket</code>
+                </li>
+            </ul> -->
+        </div>
+        <div class="tile infoTile">
+            <p>Connected to rosbridge: <span id="status" style="font-weight: bold">N/A</span></p>
+        </div>
+
+        <div class="tile statusTile">
+            <span id="status1">Humidity</span>
+            <span id="status2">TEMP</span>
+            <span id="status3">Solenoid 1</span>
+            <span id="status4">Solenoid 2</span>
+            <span id="status5">Solenoid 3</span>
+            <span id="status6">Solenoid 4</span>
+            <span id="status7">Status 7</span>
+        </div>
+
+
+        <div class="tile a">
+            <div style="width: 150px ; float: left">
+                <p style="font-weight: bold;">AIN Data</p>
+                Ch0 (v): <span id="ch0" style="color: blue;"></span><br>
+                Ch1 (v): <span id="ch1" style="color: blue;"></span><br>
+                Ch2 (v): <span id="ch2" style="color: blue;"></span><br>
+                Ch3 (v): <span id="ch3" style="color: blue;"></span><br>
+                Ch4 (v): <span id="ch4" style="color: blue;"></span><br>
+                Ch5 (v): <span id="ch5" style="color: blue;"></span><br>
+                Ch6 (v): <span id="ch6" style="color: blue;"></span><br>
+                Ch7 (v): <span id="ch7" style="color: blue;"></span><br>
+            </div>
+            <div class="chartBox-1">
+                <canvas id="ain_chart"></canvas>
+            </div>
+
+        </div>
+
+        <div class="tile b">
+            <div style="width: 150px ; float: left">
+                <p style="font-weight: bold;">AIN Data</p>
+                Ch0 (v): <span id="ch0b" style="color: blue;"></span><br>
+                Ch1 (v): <span id="ch1b" style="color: blue;"></span><br>
+            </div>
+            <div class="chartBox-1">
+                <canvas id="ain_chart2"></canvas>
+            </div>
+
+        </div>
+
+
+    </div>
+
+
+    <script> // AIN Chart
+        
+        // setup block
+        const data3 = {
+            labels: [],
+            datasets: [{
+                label: 'Ch0',
+                data: [],
+                backgroundColor: 'rgba(75,192,192,0.5)',
+                borderColor: 'rgba(75,192,192,1)',
+                //yAxisID: 'y',
+            }, {
+                label: 'Ch1',
+                data: [],
+                backgroundColor: 'rgba(0,0,255,0.5)',
+                borderColor: 'rgba(0,0,255,1)',
+                //yAxisID: 'y1',
+            }, {
+                label: 'Ch2',
+                data: [],
+                backgroundColor: 'rgba(60,180,0,0.5)',
+                borderColor: 'rgba(60,180,0,1)',
+                //yAxisID: 'y1',
+            }
+                , {
+                label: 'Ch3',
+                data: [],
+                backgroundColor: 'rgba(180,60,0,0.5)',
+                borderColor: 'rgba(180,60,0,1)',
+                //yAxisID: 'y1',
+            }
+            ]
+        };
+
+        // config block
+        const dataMap1 = { Ch0: 'ain0', Ch1: 'ain1', Ch2: 'ain2', Ch3: 'ain3' };
+        const config3 = {
+            type: 'line',
+            data: data3,
+            options: {
+                animation: false,  // disable animations
+                interaction: {
+                    intersect: false
+                },
+                elements: {
+                    point: {
+                        radius: 0 // zero = don't plot the points
+                    },
+                    line: {
+                        borderWidth: 2, // sets the line weight
+                        tension: 0.1, // adds a little spline/curviness to the line
+                    },
+                },
+                scales: {
+                    x: {
+                        type: 'realtime',
+                        realtime: {
+                            //delay: 100,
+                            duration: 60000, // chart history (60000 = 60 seconds, with 1 Hz data)
+                            ttl: undefined,
+                            frameRate: 20,
+                            onRefresh: chart => {
+                                chart.data.datasets.forEach(dataset => {
+                                    //console.log(dataset)
+                                    dataset.data.push({
+                                        x: Date.now(),
+                                        //y: dataset.label === 'Ax' ? mpu6050_data.ax : dataset.label === 'Ay' ?mpu6050_data.ay : mpu6050_data.az
+                                        y: T8_AIN_data[dataMap1[dataset.label]],
+                                    });
+                                });
+                            }
+                        }
+                    },
+                    y: {
+                        suggestedMax: 1,
+                        suggestedMin: -1
+                        // ticks: {
+                        //     stepSize: 0.5
+                        //}
+                    },
+                }
+            }
+        };
+
+        // render init block
+        const ain_chart = new Chart(
+            document.getElementById('ain_chart'),
+            config3
+        );
+    </script>
+    
+    
+    <script> // AIN Chart2
+        
+        // setup block
+        const data4 = {
+            labels: [],
+            datasets: [{
+                label: 'Ch0',
+                data: [],
+                backgroundColor: 'rgba(75,192,192,0.5)',
+                borderColor: 'rgba(75,192,192,1)',
+                //yAxisID: 'y',
+            }, {
+                label: 'Ch1',
+                data: [],
+                backgroundColor: 'rgba(0,0,255,0.5)',
+                borderColor: 'rgba(0,0,255,1)',
+                //yAxisID: 'y1',
+            }
+            ]
+        };
+
+        // config block
+        const dataMap2 = { Ch0: 'ain0', Ch1: 'ain1'};
+        const config4 = {
+            type: 'line',
+            data: data4,
+            options: {
+                animation: false,  // disable animations
+                interaction: {
+                    intersect: false
+                },
+                elements: {
+                    point: {
+                        radius: 0 // zero = don't plot the points
+                    },
+                    line: {
+                        borderWidth: 2, // sets the line weight
+                        tension: 0.1, // adds a little spline/curviness to the line
+                    },
+                },
+                scales: {
+                    x: {
+                        type: 'realtime',
+                        realtime: {
+                            //delay: 100,
+                            duration: 60000, // chart history (60000 = 60 seconds, with 1 Hz data)
+                            ttl: undefined,
+                            frameRate: 20,
+                            onRefresh: chart => {
+                                chart.data.datasets.forEach(dataset => {
+                                    //console.log(dataset)
+                                    dataset.data.push({
+                                        x: Date.now(),
+                                        y: T8_AIN_data[dataMap2[dataset.label]],
+                                    });
+                                });
+                            }
+                        }
+                    },
+                    y: {
+                        suggestedMax: 1,
+                        suggestedMin: -1
+                        // ticks: {
+                        //     stepSize: 0.5
+                        //}
+                    },
+                }
+            }
+        };
+
+        // render init block
+        const ain_chart2 = new Chart(
+            document.getElementById('ain_chart2'),
+            config4
+        );
+
+
+    </script>
+
+</body>
+
+</html>
